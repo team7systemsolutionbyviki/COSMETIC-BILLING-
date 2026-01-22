@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cosmetic POS</title>
+
+<style>
+body{margin:0;font-family:Arial;background:#f2f2f2}
+header{background:#673ab7;color:#fff;padding:12px;text-align:center;font-size:20px}
+.tabs{display:flex}
+.tabs button{flex:1;padding:10px;border:none;background:#9575cd;color:#fff;font-size:16px;cursor:pointer}
+.box{background:#fff;margin:10px;padding:10px;border-radius:8px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:10px}
+.card{text-align:center;background:#fff;border-radius:8px;padding:8px;cursor:pointer}
+.card img{width:80px;height:80px;object-fit:cover}
+input,select{width:100%;padding:6px;margin:4px 0}
+button{background:#673ab7;color:#fff;border:none;padding:8px;border-radius:5px;margin:3px;cursor:pointer}
+table{width:100%;font-size:14px;border-collapse:collapse}
+th,td{border-bottom:1px solid #ddd;padding:6px}
+.total{font-size:18px;font-weight:bold}
+</style>
+</head>
+
+<body>
+
+<header>🧴 Cosmetic POS</header>
+
+<div class="tabs">
+  <button onclick="showTab('bill')">Billing</button>
+  <button onclick="showTab('products')">Products</button>
+</div>
+
+<!-- BILL TAB -->
+<div id="billTab">
+  <div class="box">
+    <div class="grid" id="productGrid"></div>
+  </div>
+
+  <div class="box">
+    <h3>Customer</h3>
+    <input id="cname" placeholder="Customer Name">
+    <input id="cmobile" placeholder="Mobile Number">
+
+    <select id="gst" onchange="renderCart()">
+      <option value="0">GST 0%</option>
+      <option value="5">GST 5%</option>
+      <option value="10">GST 10%</option>
+      <option value="12">GST 12%</option>
+    </select>
+
+    <table id="cartTable"></table>
+    <p class="total">Total ₹ <span id="total">0</span></p>
+
+    <button onclick="saveBill()">Save Bill</button>
+    <button onclick="shareWhatsApp()">WhatsApp</button>
+    <button onclick="window.print()">Print</button>
+  </div>
+</div>
+
+<!-- PRODUCT TAB -->
+<div id="productTab" style="display:none">
+  <div class="box">
+    <h3>Add / Edit Product</h3>
+    <input type="hidden" id="pid">
+    <input id="pname" placeholder="Product Name">
+    <input id="pprice" type="number" placeholder="Price">
+    <input id="pimg" type="file" accept="image/*">
+    <button onclick="saveProduct()">Save</button>
+    <button onclick="clearProduct()">Clear</button>
+  </div>
+
+  <div class="box">
+    <h3>Product List</h3>
+    <table id="productTable"></table>
+  </div>
+</div>
+
+<script>
+/* ---------------- TAB ---------------- */
+function showTab(t){
+ billTab.style.display = t==="bill"?"block":"none";
+ productTab.style.display = t==="products"?"block":"none";
+}
+
+/* ---------------- STORAGE ---------------- */
+function getProducts(){
+ return JSON.parse(localStorage.getItem("products") || "[]");
+}
+function setProducts(p){
+ localStorage.setItem("products", JSON.stringify(p));
+}
+function getBills(){
+ return JSON.parse(localStorage.getItem("bills") || "[]");
+}
+function setBills(b){
+ localStorage.setItem("bills", JSON.stringify(b));
+}
+
+/* ---------------- PRODUCTS ---------------- */
+function saveProduct(){
+ if(!pname.value || !pprice.value){
+  alert("Name & price required");
+  return;
+ }
+
+ let products = getProducts();
+ let id = pid.value || Date.now();
+ let imgData = "";
+
+ if(pimg.files.length){
+  let reader = new FileReader();
+  reader.onload = () => {
+   imgData = reader.result;
+   writeProduct(id, imgData);
+  };
+  reader.readAsDataURL(pimg.files[0]);
+ } else {
+  let old = products.find(p=>p.id==id);
+  if(!old){ alert("Select image"); return; }
+  writeProduct(id, old.img);
+ }
+}
+
+function writeProduct(id, img){
+ let products = getProducts();
+ let index = products.findIndex(p=>p.id==id);
+
+ let product = {
+  id: id,
+  name: pname.value,
+  price: Number(pprice.value),
+  img: img
+ };
+
+ if(index>-1) products[index]=product;
+ else products.push(product);
+
+ setProducts(products);
+ clearProduct();
+ loadProducts();
+ alert("Product saved");
+}
+
+function loadProducts(){
+ let products = getProducts();
+ renderGrid(products);
+ renderProductTable(products);
+}
+
+function renderGrid(list){
+ productGrid.innerHTML="";
+ list.forEach(p=>{
+  let d=document.createElement("div");
+  d.className="card";
+  d.innerHTML=`<img src="${p.img}"><br>${p.name}<br>₹${p.price}`;
+  d.onclick=()=>addCart(p);
+  productGrid.appendChild(d);
+ });
+}
+
+function renderProductTable(list){
+ productTable.innerHTML="<tr><th>Name</th><th>Price</th><th>Action</th></tr>";
+ list.forEach(p=>{
+  productTable.innerHTML+=`
+   <tr>
+    <td>${p.name}</td>
+    <td>₹${p.price}</td>
+    <td>
+     <button onclick="editProduct('${p.id}')">Edit</button>
+     <button onclick="deleteProduct('${p.id}')">Delete</button>
+    </td>
+   </tr>`;
+ });
+}
+
+function editProduct(id){
+ let p = getProducts().find(x=>x.id==id);
+ pid.value=p.id;
+ pname.value=p.name;
+ pprice.value=p.price;
+ showTab("products");
+}
+
+function deleteProduct(id){
+ if(!confirm("Delete product?")) return;
+ let products = getProducts().filter(p=>p.id!=id);
+ setProducts(products);
+ loadProducts();
+}
+
+function clearProduct(){
+ pid.value=""; pname.value=""; pprice.value=""; pimg.value="";
+}
+
+/* ---------------- CART ---------------- */
+let cart=[];
+function addCart(p){
+ let f=cart.find(x=>x.id===p.id);
+ f?f.qty++:cart.push({...p,qty:1});
+ renderCart();
+}
+
+function renderCart(){
+ cartTable.innerHTML="<tr><th>Item</th><th>Qty</th><th>Amt</th></tr>";
+ let sum=0;
+ cart.forEach(i=>{
+  let s=i.qty*i.price; sum+=s;
+  cartTable.innerHTML+=`<tr><td>${i.name}</td><td>${i.qty}</td><td>₹${s}</td></tr>`;
+ });
+ let g=sum*(gst.value/100);
+ total.innerText=(sum+g).toFixed(2);
+}
+
+/* ---------------- BILL ---------------- */
+function saveBill(){
+ if(!cname.value||!cmobile.value){
+  alert("Customer details required"); return;
+ }
+ let bills=getBills();
+ bills.push({
+  date:new Date(),
+  customer:cname.value,
+  mobile:cmobile.value,
+  total:Number(total.innerText)
+ });
+ setBills(bills);
+ cart=[]; renderCart();
+ alert("Bill saved");
+}
+
+/* ---------------- WHATSAPP ---------------- */
+function shareWhatsApp(){
+ let msg=`Bill\n${cname.value}\nTotal ₹${total.innerText}`;
+ window.open("https://wa.me/?text="+encodeURIComponent(msg));
+}
+
+/* INIT */
+loadProducts();
+</script>
+
+</body>
+</html>
